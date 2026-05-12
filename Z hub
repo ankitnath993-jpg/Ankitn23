@@ -1,0 +1,848 @@
+--// Z HUB FINAL MOBILE + ESP
+
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+
+-- SETTINGS
+local GAME_ID = 108843562394237
+local HUB_NAME = "Z Hub"
+
+local BOMB_TEAM = "Bomb"
+local RUNNER_TEAM = "Runners"
+
+-- STATES
+_G.BombFree = false
+_G.TrollBomb = false
+_G.InfiniteJump = false
+_G.JumpPowerEnabled = false
+_G.NoClip = false
+_G.JumpPowerValue = 50
+_G.SpectatorESP = false
+
+local isTrolling = false
+local spectatorEspObjects = {}
+
+-- NOTIFY
+local function Notify(title,text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification",{
+            Title = title,
+            Text = text,
+            Duration = 4
+        })
+    end)
+end
+
+-- GAME CHECK
+if game.PlaceId ~= GAME_ID then
+    Notify(HUB_NAME,"Experience is not support")
+    return
+else
+    Notify(HUB_NAME,"Experience is support")
+end
+
+-- REMOVE OLD GUI
+pcall(function()
+    ((gethui and gethui()) or game.CoreGui)
+    :FindFirstChild("Z_HUB_GUI"):Destroy()
+end)
+
+-- TARGET
+local function GetTarget(teamName)
+
+    local tbl = {}
+
+    for _,p in pairs(Players:GetPlayers()) do
+
+        if p ~= LocalPlayer
+        and p.Team
+        and p.Team.Name == teamName
+        and p.Character
+        and p.Character:FindFirstChild("HumanoidRootPart") then
+
+            table.insert(tbl,p)
+        end
+    end
+
+    return #tbl > 0 and tbl[math.random(1,#tbl)] or nil
+end
+
+-- FREEZE
+local function Freeze(state)
+
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    hum.UseJumpPower = true
+
+    if state then
+
+        hum.WalkSpeed = 0
+        hum.JumpPower = 0
+
+    else
+
+        hum.WalkSpeed = 16
+
+        if _G.JumpPowerEnabled then
+            hum.JumpPower = _G.JumpPowerValue
+        else
+            hum.JumpPower = 50
+        end
+    end
+end
+
+-- BOMB FREE
+local function BombFreeTP(target)
+
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local oldPos = hrp.CFrame
+
+    Freeze(true)
+
+    local start = tick()
+
+    while tick() - start < 3 do
+
+        if not _G.BombFree then
+            break
+        end
+
+        if not LocalPlayer.Team
+        or LocalPlayer.Team.Name ~= BOMB_TEAM then
+            break
+        end
+
+        if target
+        and target.Character
+        and target.Character:FindFirstChild("HumanoidRootPart") then
+
+            hrp.CFrame =
+                target.Character.HumanoidRootPart.CFrame
+        end
+
+        task.wait(0.05)
+    end
+
+    hrp.CFrame = oldPos
+    hrp.AssemblyLinearVelocity = Vector3.zero
+
+    Freeze(false)
+end
+
+-- TAKE BOMB
+local function TakeBomb(target)
+
+    local char = LocalPlayer.Character
+    if not char then return false end
+
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+
+    local oldPos = hrp.CFrame
+
+    Freeze(true)
+
+    local gotBomb = false
+
+    local start = tick()
+
+    while tick() - start < 3 do
+
+        if LocalPlayer.Team
+        and LocalPlayer.Team.Name == BOMB_TEAM then
+
+            gotBomb = true
+            break
+        end
+
+        if target
+        and target.Character
+        and target.Character:FindFirstChild("HumanoidRootPart") then
+
+            hrp.CFrame =
+                target.Character.HumanoidRootPart.CFrame
+        end
+
+        task.wait(0.05)
+    end
+
+    hrp.CFrame = oldPos
+    hrp.AssemblyLinearVelocity = Vector3.zero
+
+    Freeze(false)
+
+    return gotBomb
+end
+
+-- GIVE BOMB
+local function GiveBomb(target)
+
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local oldPos = hrp.CFrame
+
+    Freeze(true)
+
+    local start = tick()
+
+    while tick() - start < 3 do
+
+        if LocalPlayer.Team
+        and LocalPlayer.Team.Name ~= BOMB_TEAM then
+            break
+        end
+
+        if target
+        and target.Character
+        and target.Character:FindFirstChild("HumanoidRootPart") then
+
+            hrp.CFrame =
+                target.Character.HumanoidRootPart.CFrame
+        end
+
+        task.wait(0.05)
+    end
+
+    hrp.CFrame = oldPos
+    hrp.AssemblyLinearVelocity = Vector3.zero
+
+    Freeze(false)
+end
+
+-- MAIN LOOP
+task.spawn(function()
+
+    while task.wait(0.5) do
+
+        pcall(function()
+
+            -- BOMB FREE
+            if _G.BombFree
+            and LocalPlayer.Team
+            and LocalPlayer.Team.Name == BOMB_TEAM then
+
+                local target = GetTarget(RUNNER_TEAM)
+
+                if target then
+                    BombFreeTP(target)
+                end
+            end
+
+            -- TROLL BOMB
+            if _G.TrollBomb
+            and not isTrolling then
+
+                isTrolling = true
+
+                local bombGuy = GetTarget(BOMB_TEAM)
+
+                if bombGuy then
+
+                    local success = TakeBomb(bombGuy)
+
+                    if success then
+
+                        task.wait(5)
+
+                        local giveTarget =
+                            GetTarget(BOMB_TEAM)
+                            or GetTarget(RUNNER_TEAM)
+
+                        if giveTarget then
+                            GiveBomb(giveTarget)
+                        end
+                    end
+                end
+
+                task.wait(10)
+
+                isTrolling = false
+            end
+        end)
+    end
+end)
+
+-- INFINITE JUMP
+UserInputService.JumpRequest:Connect(function()
+
+    if _G.InfiniteJump
+    and LocalPlayer.Character
+    and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+
+        LocalPlayer.Character
+        :FindFirstChildOfClass("Humanoid")
+        :ChangeState(Enum.HumanoidStateType.Jumping)
+    end
+end)
+
+-- NOCLIP
+RunService.Stepped:Connect(function()
+
+    if _G.NoClip
+    and LocalPlayer.Character then
+
+        for _,v in pairs(LocalPlayer.Character:GetDescendants()) do
+
+            if v:IsA("BasePart") then
+                v.CanCollide = false
+            end
+        end
+    end
+end)
+
+-- REMOVE ESP
+local function RemoveESP(plr)
+
+    if spectatorEspObjects[plr] then
+
+        pcall(function()
+            spectatorEspObjects[plr]:Destroy()
+        end)
+
+        spectatorEspObjects[plr] = nil
+    end
+end
+
+-- ADD ESP
+local function AddESP(plr)
+
+    if not _G.SpectatorESP then return end
+    if not plr.Character then return end
+    if spectatorEspObjects[plr] then return end
+
+    local highlight = Instance.new("Highlight")
+
+    highlight.Name = "ZHubSpectatorESP"
+
+    highlight.FillColor = Color3.fromRGB(255,255,255)
+    highlight.OutlineColor = Color3.fromRGB(255,255,255)
+
+    highlight.FillTransparency = 0.35
+    highlight.OutlineTransparency = 0
+
+    highlight.DepthMode =
+        Enum.HighlightDepthMode.AlwaysOnTop
+
+    highlight.Parent = plr.Character
+
+    spectatorEspObjects[plr] = highlight
+end
+
+-- FAST ESP LOOP
+task.spawn(function()
+
+    while task.wait(0.1) do
+
+        pcall(function()
+
+            if _G.SpectatorESP then
+
+                for _,plr in pairs(Players:GetPlayers()) do
+
+                    if plr ~= LocalPlayer
+                    and plr.Team
+                    and string.find(
+                        string.lower(plr.Team.Name),
+                        "spect"
+                    ) then
+
+                        AddESP(plr)
+
+                    else
+
+                        RemoveESP(plr)
+                    end
+                end
+
+            else
+
+                for _,plr in pairs(Players:GetPlayers()) do
+                    RemoveESP(plr)
+                end
+            end
+        end)
+    end
+end)
+
+-- PLAYER RESPAWN
+Players.PlayerAdded:Connect(function(plr)
+
+    plr.CharacterAdded:Connect(function()
+
+        task.wait(1)
+
+        if _G.SpectatorESP
+        and plr.Team
+        and string.find(
+            string.lower(plr.Team.Name),
+            "spect"
+        ) then
+
+            AddESP(plr)
+        end
+    end)
+end)
+
+-- GUI
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "Z_HUB_GUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent =
+    (gethui and gethui()) or game.CoreGui
+
+-- OPEN BUTTON
+local OpenButton = Instance.new("ImageButton")
+OpenButton.Parent = ScreenGui
+
+OpenButton.Size = UDim2.new(0,60,0,60)
+OpenButton.Position = UDim2.new(0,20,0.75,0)
+
+OpenButton.BackgroundColor3 =
+    Color3.fromRGB(35,35,35)
+
+OpenButton.Image =
+    "rbxassetid://100176953013217"
+
+OpenButton.Visible = false
+
+local OpenCorner = Instance.new("UICorner")
+OpenCorner.CornerRadius = UDim.new(1,0)
+OpenCorner.Parent = OpenButton
+
+-- MAIN GUI
+local Main = Instance.new("ScrollingFrame")
+Main.Parent = ScreenGui
+
+Main.Size = UDim2.new(0,270,0,430)
+Main.Position = UDim2.new(0.5,-135,0.5,-215)
+
+Main.BackgroundColor3 =
+    Color3.fromRGB(20,20,20)
+
+Main.BorderSizePixel = 0
+
+Main.CanvasSize = UDim2.new(0,0,0,900)
+
+Main.ScrollBarThickness = 4
+
+Main.ScrollBarImageColor3 =
+    Color3.fromRGB(120,120,120)
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0,12)
+MainCorner.Parent = Main
+
+-- HEADER
+local Header = Instance.new("Frame")
+Header.Parent = Main
+
+Header.Size = UDim2.new(1,0,0,42)
+
+Header.BackgroundColor3 =
+    Color3.fromRGB(35,35,35)
+
+Header.BorderSizePixel = 0
+
+local HeaderCorner = Instance.new("UICorner")
+HeaderCorner.CornerRadius = UDim.new(0,12)
+HeaderCorner.Parent = Header
+
+-- TITLE
+local Title = Instance.new("TextLabel")
+Title.Parent = Header
+
+Title.Size = UDim2.new(1,-50,1,0)
+Title.Position = UDim2.new(0,10,0,0)
+
+Title.BackgroundTransparency = 1
+
+Title.Text = HUB_NAME
+Title.TextColor3 = Color3.new(1,1,1)
+
+Title.Font = Enum.Font.SourceSansBold
+Title.TextSize = 22
+
+Title.TextXAlignment =
+    Enum.TextXAlignment.Left
+
+-- CLOSE BUTTON
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Parent = Header
+
+CloseBtn.Size = UDim2.new(0,28,0,28)
+CloseBtn.Position = UDim2.new(1,-35,0.5,-14)
+
+CloseBtn.BackgroundColor3 =
+    Color3.fromRGB(255,60,60)
+
+CloseBtn.Text = "-"
+CloseBtn.TextColor3 = Color3.new(1,1,1)
+
+CloseBtn.Font = Enum.Font.SourceSansBold
+CloseBtn.TextSize = 22
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(1,0)
+CloseCorner.Parent = CloseBtn
+
+-- ICON
+local Icon = Instance.new("ImageLabel")
+Icon.Parent = Main
+
+Icon.Size = UDim2.new(0,70,0,70)
+Icon.Position = UDim2.new(0.5,-35,0,50)
+
+Icon.BackgroundTransparency = 1
+Icon.Image = "rbxassetid://100176953013217"
+
+-- TAB LABEL
+local function AddTab(text,y)
+
+    local tab = Instance.new("TextLabel")
+    tab.Parent = Main
+
+    tab.Size = UDim2.new(1,0,0,25)
+    tab.Position = UDim2.new(0,0,0,y)
+
+    tab.BackgroundTransparency = 1
+
+    tab.Text = text
+    tab.TextColor3 = Color3.new(1,1,1)
+
+    tab.Font = Enum.Font.SourceSansBold
+    tab.TextSize = 22
+end
+
+-- TOGGLE FUNCTION
+local function AddToggle(text,yPos,callback)
+
+    local btn = Instance.new("TextButton")
+    btn.Parent = Main
+
+    btn.Size = UDim2.new(0,220,0,40)
+    btn.Position = UDim2.new(0.5,-110,0,yPos)
+
+    btn.BackgroundColor3 =
+        Color3.fromRGB(45,45,45)
+
+    btn.Text = text..": OFF"
+    btn.TextColor3 = Color3.new(1,1,1)
+
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextSize = 19
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0,8)
+    corner.Parent = btn
+
+    local state = false
+
+    btn.MouseButton1Click:Connect(function()
+
+        state = not state
+
+        btn.Text =
+            text..": "..(state and "ON" or "OFF")
+
+        btn.BackgroundColor3 =
+            state
+            and Color3.fromRGB(40,170,40)
+            or Color3.fromRGB(45,45,45)
+
+        callback(state)
+    end)
+end
+
+-- MAIN TAB
+AddTab("MAIN",125)
+
+AddToggle("Bomb Free",165,function(v)
+    _G.BombFree = v
+end)
+
+AddToggle("Troll Bomb Team",220,function(v)
+    _G.TrollBomb = v
+end)
+
+-- COMMON TAB
+AddTab("COMMON",285)
+
+AddToggle("Infinite Jump",330,function(v)
+    _G.InfiniteJump = v
+end)
+
+AddToggle("Jump Power",385,function(v)
+
+    _G.JumpPowerEnabled = v
+
+    local hum =
+        LocalPlayer.Character
+        and LocalPlayer.Character:
+        FindFirstChildOfClass("Humanoid")
+
+    if hum then
+
+        hum.UseJumpPower = true
+
+        if v then
+            hum.JumpPower = _G.JumpPowerValue
+        else
+            hum.JumpPower = 50
+        end
+    end
+end)
+
+-- SLIDER
+local SliderFrame = Instance.new("Frame")
+SliderFrame.Parent = Main
+
+SliderFrame.Size = UDim2.new(0,220,0,55)
+SliderFrame.Position = UDim2.new(0.5,-110,0,440)
+
+SliderFrame.BackgroundColor3 =
+    Color3.fromRGB(45,45,45)
+
+local SliderCorner = Instance.new("UICorner")
+SliderCorner.CornerRadius = UDim.new(0,8)
+SliderCorner.Parent = SliderFrame
+
+local SliderLabel = Instance.new("TextLabel")
+SliderLabel.Parent = SliderFrame
+
+SliderLabel.Size = UDim2.new(1,0,0,22)
+SliderLabel.BackgroundTransparency = 1
+
+SliderLabel.Text = "Jump Power : 50"
+
+SliderLabel.TextColor3 = Color3.new(1,1,1)
+
+SliderLabel.Font = Enum.Font.SourceSansBold
+SliderLabel.TextSize = 18
+
+local SliderBar = Instance.new("Frame")
+SliderBar.Parent = SliderFrame
+
+SliderBar.Size = UDim2.new(0,160,0,6)
+SliderBar.Position = UDim2.new(0.5,-80,0,38)
+
+SliderBar.BackgroundColor3 =
+    Color3.fromRGB(70,70,70)
+
+local BarCorner = Instance.new("UICorner")
+BarCorner.CornerRadius = UDim.new(1,0)
+BarCorner.Parent = SliderBar
+
+local SliderButton = Instance.new("Frame")
+SliderButton.Parent = SliderBar
+
+SliderButton.Size = UDim2.new(0,16,0,16)
+SliderButton.Position = UDim2.new(0.5,-8,0.5,-8)
+
+SliderButton.BackgroundColor3 =
+    Color3.fromRGB(255,255,255)
+
+local ButtonCorner = Instance.new("UICorner")
+ButtonCorner.CornerRadius = UDim.new(1,0)
+ButtonCorner.Parent = SliderButton
+
+local sliding = false
+
+SliderButton.InputBegan:Connect(function(input)
+
+    if input.UserInputType ==
+        Enum.UserInputType.MouseButton1
+    or input.UserInputType ==
+        Enum.UserInputType.Touch then
+
+        sliding = true
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+
+    if input.UserInputType ==
+        Enum.UserInputType.MouseButton1
+    or input.UserInputType ==
+        Enum.UserInputType.Touch then
+
+        sliding = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+
+    if sliding
+    and (
+        input.UserInputType ==
+        Enum.UserInputType.MouseMovement
+        or input.UserInputType ==
+        Enum.UserInputType.Touch
+    ) then
+
+        local sizeX =
+            math.clamp(
+                input.Position.X
+                - SliderBar.AbsolutePosition.X,
+                0,
+                SliderBar.AbsoluteSize.X
+            )
+
+        local percent =
+            sizeX / SliderBar.AbsoluteSize.X
+
+        local value =
+            math.floor(percent * 100)
+
+        _G.JumpPowerValue = value
+
+        SliderButton.Position =
+            UDim2.new(percent,-8,0.5,-8)
+
+        SliderLabel.Text =
+            "Jump Power : "..value
+
+        local hum =
+            LocalPlayer.Character
+            and LocalPlayer.Character:
+            FindFirstChildOfClass("Humanoid")
+
+        if hum then
+
+            hum.UseJumpPower = true
+
+            if _G.JumpPowerEnabled then
+                hum.JumpPower = value
+            end
+        end
+    end
+end)
+
+AddToggle("NoClip",525,function(v)
+    _G.NoClip = v
+end)
+
+-- ESP TAB
+AddTab("ESP",590)
+
+AddToggle("Spectator ESP",635,function(v)
+
+    _G.SpectatorESP = v
+
+    if not v then
+
+        for _,plr in pairs(Players:GetPlayers()) do
+            RemoveESP(plr)
+        end
+    end
+end)
+
+-- OPEN/CLOSE
+local minimized = false
+
+CloseBtn.MouseButton1Click:Connect(function()
+
+    minimized = not minimized
+
+    if minimized then
+
+        Main.Visible = false
+        OpenButton.Visible = true
+
+    else
+
+        Main.Visible = true
+        OpenButton.Visible = false
+    end
+end)
+
+OpenButton.MouseButton1Click:Connect(function()
+
+    Main.Visible = true
+    OpenButton.Visible = false
+
+    minimized = false
+end)
+
+-- DRAG
+local dragging = false
+local dragStart
+local startPos
+
+Header.InputBegan:Connect(function(input)
+
+    if input.UserInputType ==
+        Enum.UserInputType.MouseButton1
+    or input.UserInputType ==
+        Enum.UserInputType.Touch then
+
+        dragging = true
+        dragStart = input.Position
+        startPos = Main.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+
+    if dragging
+    and (
+        input.UserInputType ==
+        Enum.UserInputType.MouseMovement
+        or input.UserInputType ==
+        Enum.UserInputType.Touch
+    ) then
+
+        local delta = input.Position - dragStart
+
+        local newX =
+            startPos.X.Offset + delta.X
+
+        local newY =
+            startPos.Y.Offset + delta.Y
+
+        newX = math.clamp(
+            newX,
+            0,
+            workspace.CurrentCamera.ViewportSize.X - 270
+        )
+
+        newY = math.clamp(
+            newY,
+            0,
+            workspace.CurrentCamera.ViewportSize.Y - 430
+        )
+
+        Main.Position =
+            UDim2.new(0,newX,0,newY)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+
+    if input.UserInputType ==
+        Enum.UserInputType.MouseButton1
+    or input.UserInputType ==
+        Enum.UserInputType.Touch then
+
+        dragging = false
+    end
+end)
+
+Notify(HUB_NAME,"Loaded Successfully")
